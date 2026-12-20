@@ -6,7 +6,10 @@ await fs.cp('public',out,{recursive:true});
 // All HTML routes are dynamic; do not publish old seed-based HTML snapshots.
 const smoke=await handle(new Request('https://example.invalid/'));
 const homepage=await smoke.text();
-if(!smoke.ok||!homepage.includes('premium-hero')||!homepage.includes('Signature Collection')||!homepage.includes('premium-philosophy')||!homepage.includes('id="products"')||!homepage.includes('id="business"'))throw Error('RDK premium homepage smoke test failed');
+const homeOrder=['id="home"','id="products"','id="gifts"','id="aromas"','id="collections"','id="about"','id="business"'].map(x=>homepage.indexOf(x));
+if(!smoke.ok||homeOrder.some((x,i)=>x<0||(i>0&&x<=homeOrder[i-1]))||homepage.includes('class="wrap premium-signature"'))throw Error('RDK premium homepage order smoke test failed');
+const candles=await handle(new Request('https://example.invalid/candles'));
+if(!candles.ok||!(await candles.text()).includes('Signature Collection'))throw Error('Candle collection smoke test failed');
 console.log('RDK renderer smoke test passed; static assets copied.');
 
 const data=JSON.parse(await fs.readFile('data/seed.json','utf8'));
