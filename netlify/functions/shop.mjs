@@ -28,4 +28,4 @@ export default async (request, context) => {
   return new Response(error.message==='CATALOG_CONFLICT'?'Дані змінилися. Оновіть сторінку і повторіть.':'Тимчасова помилка тестового магазину.',{status:error.message==='CATALOG_CONFLICT'?409:503,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}});
  }
 };
-export const config={path:['/','/catalog','/business','/cart','/checkout','/cart/*','/business/*','/admin','/admin/*','/products/*','/aromas/*','/collections/*','/candles','/diffusers','/room-sprays','/sachets','/sitemap.xml','/robots.txt']};
+export const config={preferStatic:false,path:['/','/catalog','/business','/cart','/checkout','/cart/*','/business/*','/admin','/admin/*','/products/*','/aromas/*','/collections/*','/candles','/diffusers','/room-sprays','/sachets','/sitemap.xml','/robots.txt']};
