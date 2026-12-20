@@ -16,6 +16,6 @@
   "dependencies": {
     "astro": "7.5.2",
     "@astrojs/node": "11.2.1",
-    "@netlify/blobs": "^10.0.0"
+    "@netlify/blobs": "11.1.15"
   }
 }
