@@ -1,22 +1,36 @@
 import fs from 'node:fs/promises';
-import path from 'node:path';
 import {handle} from './src/lib/shop.mjs';
-const seed=JSON.parse(await fs.readFile('data/seed.json','utf8'));
-const base=process.env.URL||'https://sunny-eclair-20b4d0.netlify.app';
 const out='netlify-preview-dist';
 await fs.rm(out,{recursive:true,force:true});
 await fs.cp('public',out,{recursive:true});
-const routes=['/','/catalog','/business','/cart',...Object.keys(seed.categories).map(x=>'/'+x),...Object.keys(seed.collections).map(x=>'/collections/'+x),...seed.aromas.map(x=>'/aromas/'+x.slug),...seed.products.map(x=>'/products/'+x.slug)];
-for(const route of routes){
- const response=await handle(new Request(new URL(route,base)));
- if(!response.ok) throw Error(route+' '+response.status);
- let html=await response.text();
- html=html.replace(/<form method="post"[\s\S]*?<\/form>/gi,'<p class="notice">Функція доступна після запуску магазину.</p>');
- html=html.replace(/<form method="get"[\s\S]*?<\/form>/gi,'');
- html=html.replace('</head>','<meta name="robots" content="noindex,nofollow"></head>');
- const target=path.join(out,route.slice(1),'index.html');
- await fs.mkdir(path.dirname(target),{recursive:true});
- await fs.writeFile(target,html);
-}
-await fs.writeFile(path.join(out,'robots.txt'),'User-agent: *\nDisallow: /\n');
-console.log('Generated '+routes.length+' preview pages.');
+// All HTML routes are dynamic; do not publish old seed-based HTML snapshots.
+const smoke=await handle(new Request('https://example.invalid/'));
+if(!smoke.ok||!(await smoke.text()).includes('RDK'))throw Error('RDK renderer smoke test failed');
+console.log('RDK renderer smoke test passed; static assets copied.');
+
+const data=JSON.parse(await fs.readFile('data/seed.json','utf8'));
+const sessions=new Map(), attempts=new Map();
+let saved=structuredClone(data);
+const storage={load:async()=>structuredClone(saved),save:async d=>{saved=structuredClone(d)},getSession:async k=>structuredClone(sessions.get(k)),setSession:async(k,v)=>sessions.set(k,structuredClone(v)),deleteSession:async k=>sessions.delete(k),getAttempts:async k=>attempts.get(k),setAttempts:async(k,v)=>attempts.set(k,v),deleteAttempts:async k=>attempts.delete(k)};
+const old=process.env.RDK_ADMIN_PASSWORD,oldLogin=process.env.ADMIN_LOGIN;
+process.env.RDK_ADMIN_PASSWORD='build-test-only-credential';
+process.env.ADMIN_LOGIN='build-test';
+try{
+ let cookie='';
+ const request=async(route,fields)=>{const r=await handle(new Request('https://example.invalid'+route,{method:fields?'POST':'GET',headers:cookie?{cookie}:{},...(fields?{body:new URLSearchParams(fields)}:{})}),storage);cookie=r.headers.get('set-cookie')?.split(';')[0]||cookie;return r};
+ const csrf=async route=>{const r=await request(route);if(!r.ok)throw Error('Admin test GET '+r.status);return (await r.text()).match(/name="csrf" value="([^"]+)"/)?.[1]};
+ let t=await csrf('/admin');
+ let r=await request('/admin/login',{csrf:t,login:'build-test',password:'build-test-only-credential'});
+ if(r.status!==303)throw Error('Admin login smoke test '+r.status);
+ const p=data.products[0],route='/admin/product/'+encodeURIComponent(p.id);
+ t=await csrf(route);
+ const fields={...p,original:p.id,csrf:t,price:'790',stock:'10',status:'live'};
+ r=await request('/admin/save-product',{...fields,intent:'save'});
+ if(r.status!==303||saved.productDrafts[p.id].price!==790||saved.products[0].price!==p.price)throw Error('Draft persistence smoke test '+r.status);
+ t=await csrf(route);
+ r=await request('/admin/save-product',{...fields,csrf:t,intent:'publish'});
+ if(r.status!==303||saved.products[0].price!==790||saved.products[0].stock!==10||saved.productDrafts[p.id])throw Error('Publish smoke test '+r.status);
+ r=await request('/products/'+p.slug);
+ if(!r.ok||!(await r.text()).includes('790'))throw Error('Published product smoke test');
+ console.log('Admin login, draft, publish and product rendering smoke tests passed (isolated mock storage).');
+}finally{if(old===undefined)delete process.env.RDK_ADMIN_PASSWORD;else process.env.RDK_ADMIN_PASSWORD=old;if(oldLogin===undefined)delete process.env.ADMIN_LOGIN;else process.env.ADMIN_LOGIN=oldLogin;}
