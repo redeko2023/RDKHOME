@@ -5,7 +5,8 @@ await fs.rm(out,{recursive:true,force:true});
 await fs.cp('public',out,{recursive:true});
 // All HTML routes are dynamic; do not publish old seed-based HTML snapshots.
 const smoke=await handle(new Request('https://example.invalid/'));
-if(!smoke.ok||!(await smoke.text()).includes('RDK'))throw Error('RDK renderer smoke test failed');
+const homepage=await smoke.text();
+if(!smoke.ok||!homepage.includes('premium-hero')||!homepage.includes('Signature Collection')||!homepage.includes('premium-philosophy')||!homepage.includes('id="products"')||!homepage.includes('id="business"'))throw Error('RDK premium homepage smoke test failed');
 console.log('RDK renderer smoke test passed; static assets copied.');
 
 const data=JSON.parse(await fs.readFile('data/seed.json','utf8'));
@@ -31,6 +32,7 @@ try{
  r=await request('/admin/save-product',{...fields,csrf:t,intent:'publish'});
  if(r.status!==303||saved.products[0].price!==790||saved.products[0].stock!==10||saved.productDrafts[p.id])throw Error('Publish smoke test '+r.status);
  r=await request('/products/'+p.slug);
- if(!r.ok||!(await r.text()).includes('790'))throw Error('Published product smoke test');
+ const detail=await r.text();
+ if(!r.ok||!detail.includes('790')||!detail.includes('premium-product-info')||!detail.includes('rdk-gallery')||!detail.includes('premium-sizes')||!detail.includes('200 г')||!detail.includes('300 г')||!detail.includes('premium-story')||!detail.includes('Додати в кошик'))throw Error('Premium published product smoke test');
  console.log('Admin login, draft, publish and product rendering smoke tests passed (isolated mock storage).');
 }finally{if(old===undefined)delete process.env.RDK_ADMIN_PASSWORD;else process.env.RDK_ADMIN_PASSWORD=old;if(oldLogin===undefined)delete process.env.ADMIN_LOGIN;else process.env.ADMIN_LOGIN=oldLogin;}
